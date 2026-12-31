@@ -1,0 +1,6 @@
+{
+  "name": "界限牌局",
+  "description": "40+5 遞增卡牌對戰原型（純前端靜態網頁版，支援電腦與手機 RWD）",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

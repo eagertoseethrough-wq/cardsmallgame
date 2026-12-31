@@ -1,0 +1,236 @@
+{
+  "version": "1.1",
+  "name": "界限牌局 V1.1 測試牌組",
+  "rules": {
+    "mainDeckSize": 40,
+    "specialDeckSize": 5,
+    "startingHandSize": 5,
+    "drawPerTurn": 1,
+    "maxPlaysPerTurn": 2,
+    "maxSkillCopies": 5,
+    "maxVanillaAtkDef": 10,
+    "maxPositiveLife": 8,
+    "minNegativeLife": -4,
+    "thresholdRatios": [0.8, 0.6, 0.4, 0.2]
+  },
+  "mainDeck": [
+    {
+      "id": "A-01",
+      "name": "純攻擊",
+      "type": "attack",
+      "value": 3,
+      "copies": 3,
+      "hasSkill": false,
+      "description": "無技能，基礎攻擊。"
+    },
+    {
+      "id": "A-02",
+      "name": "純攻擊",
+      "type": "attack",
+      "value": 5,
+      "copies": 3,
+      "hasSkill": false,
+      "description": "無技能，中堅攻擊。"
+    },
+    {
+      "id": "A-03",
+      "name": "純攻擊",
+      "type": "attack",
+      "value": 7,
+      "copies": 3,
+      "hasSkill": false,
+      "description": "無技能，強力攻擊。"
+    },
+    {
+      "id": "A-04",
+      "name": "純攻擊",
+      "type": "attack",
+      "value": 9,
+      "copies": 2,
+      "hasSkill": false,
+      "description": "無技能，重型攻擊。"
+    },
+    {
+      "id": "A-05",
+      "name": "純攻擊",
+      "type": "attack",
+      "value": 10,
+      "copies": 1,
+      "hasSkill": false,
+      "description": "無技能，頂點攻擊。"
+    },
+    {
+      "id": "A-S1",
+      "name": "先鋒",
+      "type": "attack",
+      "value": 4,
+      "copies": 2,
+      "hasSkill": true,
+      "skillId": "vanguard_draw",
+      "description": "打出時抽 1 張牌。"
+    },
+    {
+      "id": "A-S2",
+      "name": "破甲",
+      "type": "attack",
+      "value": 6,
+      "copies": 2,
+      "hasSkill": true,
+      "skillId": "armor_break",
+      "description": "攻擊防禦卡時本次攻擊力 +2。"
+    },
+    {
+      "id": "D-01",
+      "name": "純防禦",
+      "type": "defense",
+      "value": 3,
+      "copies": 3,
+      "hasSkill": false,
+      "description": "無技能，基礎防禦。"
+    },
+    {
+      "id": "D-02",
+      "name": "純防禦",
+      "type": "defense",
+      "value": 5,
+      "copies": 3,
+      "hasSkill": false,
+      "description": "無技能，中堅防禦。"
+    },
+    {
+      "id": "D-03",
+      "name": "純防禦",
+      "type": "defense",
+      "value": 7,
+      "copies": 2,
+      "hasSkill": false,
+      "description": "無技能，強力防禦。"
+    },
+    {
+      "id": "D-04",
+      "name": "純防禦",
+      "type": "defense",
+      "value": 9,
+      "copies": 1,
+      "hasSkill": false,
+      "description": "無技能，重型防禦。"
+    },
+    {
+      "id": "D-S1",
+      "name": "補給",
+      "type": "defense",
+      "value": 4,
+      "copies": 2,
+      "hasSkill": true,
+      "skillId": "supply_on_destroy",
+      "description": "被破壞時抽 1 張牌。"
+    },
+    {
+      "id": "D-S2",
+      "name": "棘盾",
+      "type": "defense",
+      "value": 5,
+      "copies": 2,
+      "hasSkill": true,
+      "skillId": "thorns",
+      "description": "被攻擊時反彈 2 點傷害給對方玩家。"
+    },
+    {
+      "id": "L+8",
+      "name": "生命回復",
+      "type": "life",
+      "value": 8,
+      "copies": 2,
+      "hasSkill": false,
+      "description": "回復己方 8 HP（不超過上限）。"
+    },
+    {
+      "id": "L+6",
+      "name": "生命回復",
+      "type": "life",
+      "value": 6,
+      "copies": 4,
+      "hasSkill": false,
+      "description": "回復己方 6 HP（不超過上限）。"
+    },
+    {
+      "id": "L+4",
+      "name": "生命回復",
+      "type": "life",
+      "value": 4,
+      "copies": 2,
+      "hasSkill": false,
+      "description": "回復己方 4 HP（不超過上限）。"
+    },
+    {
+      "id": "L-3",
+      "name": "直傷生命",
+      "type": "life",
+      "value": -3,
+      "copies": 2,
+      "hasSkill": false,
+      "description": "無視防禦直扣對方 3 HP。"
+    },
+    {
+      "id": "L-2",
+      "name": "直傷生命",
+      "type": "life",
+      "value": -2,
+      "copies": 1,
+      "hasSkill": false,
+      "description": "無視防禦直扣對方 2 HP。"
+    }
+  ],
+  "specialDeck": [
+    {
+      "id": "SP-A",
+      "name": "燃燒契約",
+      "type": "special",
+      "value": -4,
+      "copies": 1,
+      "hasSkill": true,
+      "skillId": "sp_burn_pact",
+      "description": "對方 -4 HP；自己隨機棄 1 張手牌（無手牌則自己 -2 HP）。"
+    },
+    {
+      "id": "SP-B",
+      "name": "雙向補給",
+      "type": "special",
+      "value": 2,
+      "copies": 1,
+      "hasSkill": true,
+      "skillId": "sp_mutual_supply",
+      "description": "自己抽 2 張牌；對方 +4 HP。"
+    },
+    {
+      "id": "SP-C",
+      "name": "破盾重擊",
+      "type": "special",
+      "value": 0,
+      "copies": 1,
+      "hasSkill": true,
+      "skillId": "sp_shield_break",
+      "description": "破壞對方最高防禦卡（無則對方 -2 HP）；對方抽 1 張牌。"
+    },
+    {
+      "id": "SP-D",
+      "name": "高壓干擾",
+      "type": "special",
+      "value": -3,
+      "copies": 1,
+      "hasSkill": true,
+      "skillId": "sp_pressure_jam",
+      "description": "破壞對方最高攻擊卡（無則對方 -2 HP）；自己 -3 HP。"
+    },
+    {
+      "id": "SP-E",
+      "name": "逆轉回流",
+      "type": "special",
+      "value": 5,
+      "copies": 1,
+      "hasSkill": true,
+      "skillId": "sp_reverse_flow",
+      "description": "自己 +5 HP；對方抽 1 張牌。"
+    }
+  ]
+}
