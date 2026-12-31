@@ -15,6 +15,8 @@ export type AiAction =
 function scoreCardPlayStandard(state: GameState, card: CardInstance): number {
   const ai = state.players.ai;
   const player = state.players.player;
+  const playerHasDefense = player.defenseZone.length > 0;
+  const hasUnrevealedDef = player.defenseZone.some((c) => !c.revealed);
 
   // Free special cards are high priority when beneficial
   if (card.type === 'special' || card.isFreeSpecial) {
@@ -26,7 +28,7 @@ function scoreCardPlayStandard(state: GameState, card: CardInstance): number {
       case 'sp_mutual_supply':
         return ai.hand.length <= 4 ? 72 : 35;
       case 'sp_shield_break':
-        return player.defenseZone.length > 0 ? 92 : 68;
+        return playerHasDefense ? 94 : 68;
       case 'sp_pressure_jam':
         if (ai.hp <= 3) return -30;
         return player.attackZone.length > 0 ? 82 : 45;
@@ -53,15 +55,30 @@ function scoreCardPlayStandard(state: GameState, card: CardInstance): number {
     const resets = getThresholdResetTargets(ai.attackZone, card);
     const resetCost = resets.reduce((sum, c) => sum + c.value, 0);
     let score = 48 + card.value * 4;
+
     if (card.skillId === 'vanguard_draw') score += 20;
-    if (card.skillId === 'armor_break' && player.defenseZone.length > 0) score += 22;
+    if (card.skillId === 'armor_break' && playerHasDefense) score += 28;
+    if (card.skillId === 'shield_demolish' && playerHasDefense) score += 48;
+    if (card.skillId === 'ambush_bypass' && playerHasDefense) {
+      score += 36;
+      if (player.hp <= card.value && state.options.attackImmediate) score = 210;
+    }
+    if (card.skillId === 'demolition_reset') {
+      if (playerHasDefense && resets.length > 0) {
+        // Great value to sacrifice a low attacker to pop an enemy shield
+        score += hasUnrevealedDef ? 36 : 42;
+      } else if (!playerHasDefense) {
+        score -= 10;
+      }
+    }
+
     if (resets.length > 0) {
-      // Penalize destroying strong existing attackers unless we have no better options
-      score -= resetCost * 6.5;
-      // Bonus if clearing out low card with a fresh high-utility card
+      // Allow lower penalty for demolition_reset when trading a single small card for a shield
+      const penaltyRate =
+        card.skillId === 'demolition_reset' && playerHasDefense ? 3.5 : 6.5;
+      score -= resetCost * penaltyRate;
       if (resets.length === 1 && card.skillId === 'vanguard_draw') score += 10;
     } else if (ai.attackZone.length > 0) {
-      // Small bonus for clean ascending progression
       score += 12;
     }
     return score;
@@ -71,9 +88,17 @@ function scoreCardPlayStandard(state: GameState, card: CardInstance): number {
     const resets = getThresholdResetTargets(ai.defenseZone, card);
     const resetCost = resets.reduce((sum, c) => sum + c.value, 0);
     const needDefense = ai.defenseZone.length === 0 && player.attackZone.length > 0;
-    let score = (needDefense ? 66 : 40) + card.value * 3.5;
+    let score = (needDefense ? 68 : 42) + card.value * 3.5;
     if (card.skillId === 'thorns') score += 18;
-    if (card.skillId === 'supply_on_destroy') score += 12;
+    if (card.skillId === 'supply_on_destroy') score += 14;
+    if (card.skillId === 'trap_mutual_destroy') {
+      // Trap shield shines against high-value enemy attackers!
+      const maxEnemyAtk = player.attackZone.reduce(
+        (max, c) => Math.max(max, c.value),
+        0
+      );
+      score += maxEnemyAtk >= 7 ? 38 : 20;
+    }
     if (resets.length > 0) {
       score -= resetCost * 7;
     } else if (ai.defenseZone.length > 0) {
@@ -85,43 +110,75 @@ function scoreCardPlayStandard(state: GameState, card: CardInstance): number {
   return 0;
 }
 
+/**
+ * Fair AI attack selector:
+ * NEVER peeks at unrevealed player defense cards (!defender.revealed).
+ * - Against revealed defense cards: computes exact break, thorns, and trap interactions.
+ * - Against face-down defense cards: probes cautiously with low/mid cards or armor_break.
+ */
 function chooseBestAttackStandard(state: GameState): AiAction | null {
   const ai = state.players.ai;
   const player = state.players.player;
   const attackers = ai.attackZone.filter((c) => canCardAttack(state, c));
   if (attackers.length === 0) return null;
 
-  const targets = getValidAttackTargets(state, 'ai');
-  if (targets.length === 0) return null;
-
-  let bestScore = 0; // Require positive score to avoid pointless suicide attacks
+  let bestScore = 0;
   let bestAction: AiAction | null = null;
 
   for (const attacker of attackers) {
+    const targets = getValidAttackTargets(state, 'ai', attacker);
     for (const target of targets) {
       let score = -100;
+
       if (target.kind === 'player') {
         score = attacker.value * 12;
+        if (attacker.skillId === 'ambush_bypass' && player.defenseZone.length > 0) {
+          score += 24;
+        }
         if (player.hp <= attacker.value) score = 500;
       } else if (target.zone === 'defense') {
         const defender = player.defenseZone.find((c) => c.uid === target.cardUid);
         if (!defender) continue;
-        const effAtk = getEffectiveAttack(attacker, 'defense');
-        const hasThorns = defender.skillId === 'thorns';
-        if (hasThorns && ai.hp <= 2) {
-          // Avoid self-lethal thorns unless no choice
-          score = -50;
-        } else if (effAtk > defender.value) {
-          // Prefer smallest attacker that breaks the defender
-          score = 70 + defender.value * 6 - (effAtk - defender.value) * 3;
-          if (attacker.skillId === 'armor_break') score += 14;
-          if (hasThorns) score -= 18;
-          if (defender.skillId === 'supply_on_destroy') score -= 8;
+
+        if (!defender.revealed) {
+          // FAIRNESS: Do NOT inspect defender.value or defender.skillId!
+          const isProbe = attacker.value <= 5;
+          const isArmorBreak = attacker.skillId === 'armor_break';
+          const isHighValue = attacker.value >= 9;
+
+          if (isArmorBreak) {
+            score = 52;
+          } else if (isProbe) {
+            // Prefer lowest attacker to safely scout face-down traps/shields
+            score = 48 - attacker.value * 3;
+          } else if (attacker.value <= 7) {
+            score = 26;
+          } else if (isHighValue) {
+            // Strongly hesitate to blindly feed 9/10 ATK into unknown face-down card
+            score = 4;
+          }
         } else {
-          // Cannot break defense — never waste attack into it
-          score = -40;
+          // Revealed defense card: AI may reason over public info
+          const effAtk = getEffectiveAttack(attacker, 'defense');
+          const hasThorns = defender.skillId === 'thorns';
+          const isTrap = defender.skillId === 'trap_mutual_destroy';
+
+          if (isTrap) {
+            // Known trap shield: clear only with low-value expendable card
+            score = attacker.value <= 4 ? 50 - attacker.value * 4 : -35;
+          } else if (hasThorns && ai.hp <= 2) {
+            score = -50;
+          } else if (effAtk > defender.value) {
+            score = 72 + defender.value * 6 - (effAtk - defender.value) * 3;
+            if (attacker.skillId === 'armor_break') score += 16;
+            if (hasThorns) score -= 18;
+            if (defender.skillId === 'supply_on_destroy') score -= 8;
+          } else {
+            score = -40;
+          }
         }
       } else {
+        // ATK vs ATK
         const defender = player.attackZone.find((c) => c.uid === target.cardUid);
         if (!defender) continue;
         if (attacker.value > defender.value) {
@@ -129,10 +186,8 @@ function chooseBestAttackStandard(state: GameState): AiAction | null {
           score = 55 + defender.value * 5 + overflow * 6;
           if (player.hp <= overflow) score = 450;
         } else if (attacker.value === defender.value) {
-          // Mutual destruction: worth it if opponent card is high threat
           score = defender.value >= 7 ? 38 : 10;
         } else {
-          // Attacker dies for nothing
           score = -60;
         }
       }
@@ -163,7 +218,6 @@ export function decideAiAction(
   const isEasy = state.options.difficulty === 'easy';
 
   if (isEasy) {
-    // Easy AI: plays free specials first, then random playable main cards, then simple attacks
     const playable = ai.hand.filter((c) => canPlayCard(state, 'ai', c));
     if (playable.length > 0) {
       const free = playable.filter((c) => c.isFreeSpecial || c.type === 'special');
@@ -172,13 +226,11 @@ export function decideAiAction(
         return { type: 'play', cardUid: pick.uid };
       }
       if (state.playsRemaining > 0) {
-        // Avoid healing when full HP
         const reasonable = playable.filter(
           (c) => !(c.type === 'life' && c.value > 0 && ai.hp >= ai.maxHp)
         );
-        const pool = reasonable.length > 0 ? reasonable : [];
-        if (pool.length > 0) {
-          const pick = pool[Math.floor(rng() * pool.length)];
+        if (reasonable.length > 0) {
+          const pick = reasonable[Math.floor(rng() * reasonable.length)];
           return { type: 'play', cardUid: pick.uid };
         }
       }
@@ -186,21 +238,21 @@ export function decideAiAction(
 
     const attackers = ai.attackZone.filter((c) => canCardAttack(state, c));
     if (attackers.length > 0) {
-      const targets = getValidAttackTargets(state, 'ai');
+      const attacker = attackers[0];
+      const targets = getValidAttackTargets(state, 'ai', attacker);
       if (targets.length > 0) {
-        const attacker = attackers[0];
-        // Slight sanity check: avoid impossible defense break if other options exist
-        const breakableDef = targets.filter((t) => {
+        // FAIRNESS: Easy AI also never peeks at unrevealed defense cards
+        const fairTargets = targets.filter((t) => {
           if (t.kind !== 'card' || t.zone !== 'defense') return true;
           const def = state.players.player.defenseZone.find((c) => c.uid === t.cardUid);
           if (!def) return false;
+          if (!def.revealed) return true; // Treat hidden cards as valid blind probe targets
           return getEffectiveAttack(attacker, 'defense') > def.value;
         });
-        if (breakableDef.length > 0) {
-          const target = breakableDef[Math.floor(rng() * breakableDef.length)];
+        if (fairTargets.length > 0) {
+          const target = fairTargets[Math.floor(rng() * fairTargets.length)];
           return { type: 'attack', attackerUid: attacker.uid, target };
         }
-        // Easy AI occasionally swings into a shield anyway
         if (rng() < 0.25) {
           const target = targets[Math.floor(rng() * targets.length)];
           return { type: 'attack', attackerUid: attacker.uid, target };
@@ -211,7 +263,7 @@ export function decideAiAction(
     return { type: 'end_turn' };
   }
 
-  // Standard AI: evaluate lethal attack first
+  // Standard AI: evaluate lethal attack first (including A-S4 奇襲 lethal!)
   const attackCandidate = chooseBestAttackStandard(state);
   if (attackCandidate && attackCandidate.type === 'attack') {
     const atkCard = ai.attackZone.find((c) => c.uid === attackCandidate.attackerUid);
@@ -241,7 +293,6 @@ export function decideAiAction(
     }
   }
 
-  // Then execute best profitable attack
   if (attackCandidate) {
     return attackCandidate;
   }

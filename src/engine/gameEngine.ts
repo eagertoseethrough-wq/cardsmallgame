@@ -92,6 +92,47 @@ function pushEvent(
   });
 }
 
+function revealDefenseCard(
+  state: GameState,
+  events: GameEvent[],
+  ownerId: PlayerId,
+  card: FieldCard,
+  reason: string
+): void {
+  if (card.type !== 'defense' || card.revealed) return;
+  card.revealed = true;
+  const owner = state.players[ownerId];
+  const label = `揭曉【${card.name} ${card.value}】`;
+  pushEvent(state, events, {
+    type: 'reveal_card',
+    target: ownerId,
+    cardUid: card.uid,
+    cardName: card.name,
+    amount: card.value,
+    label,
+  });
+  pushLog(
+    state,
+    ownerId,
+    'reveal',
+    `翻開蓋牌：${owner.name}的防禦卡是【${card.name} ${card.value}】（${reason}）。`
+  );
+}
+
+/** Fair target picker for effects: highest revealed defense card first, else random face-down */
+function pickEnemyDefenseTarget(
+  defenseZone: FieldCard[],
+  rng: RngFn
+): FieldCard | null {
+  if (defenseZone.length === 0) return null;
+  const revealed = defenseZone.filter((c) => c.revealed);
+  if (revealed.length > 0) {
+    return revealed.reduce((best, c) => (c.value > best.value ? c : best));
+  }
+  const idx = Math.floor(rng() * defenseZone.length);
+  return defenseZone[idx] ?? null;
+}
+
 function drawCard(
   state: GameState,
   events: GameEvent[],
@@ -265,6 +306,12 @@ function destroyFieldCard(
   const idx = list.findIndex((c) => c.uid === cardUid);
   if (idx === -1) return null;
 
+  const targetCard = list[idx];
+  // V1.2: Reveal face-down defense card before removing from play
+  if (zone === 'defense' && !targetCard.revealed) {
+    revealDefenseCard(state, events, ownerId, targetCard, reason);
+  }
+
   const [removed] = list.splice(idx, 1);
   owner.discard.push(removed);
   if (countAsOpponentKill) {
@@ -294,10 +341,21 @@ function destroyFieldCard(
   return removed;
 }
 
-/** Query helper: threshold value of a zone (0 if empty). */
+/** Query helper: true threshold value of a zone (0 if empty). */
 export function getZoneThreshold(zone: FieldCard[]): number {
   if (zone.length === 0) return 0;
   return zone.reduce((max, c) => Math.max(max, c.value), 0);
+}
+
+/** Query helper: visible threshold summary respecting face-down defense cards. */
+export function getVisibleZoneThreshold(
+  zone: FieldCard[],
+  includeHidden: boolean
+): { max: number; hiddenCount: number; totalCount: number } {
+  const hiddenCount = zone.filter((c) => !c.revealed).length;
+  const visible = includeHidden ? zone : zone.filter((c) => c.revealed);
+  const max = visible.reduce((best, c) => Math.max(best, c.value), 0);
+  return { max, hiddenCount, totalCount: zone.length };
 }
 
 /** Query helper: cards in zone that will be destroyed if a new card is played. */
@@ -330,19 +388,23 @@ export function canCardAttack(state: GameState, card: FieldCard): boolean {
   return state.options.attackImmediate || card.summonedTurn < state.turn;
 }
 
-/** Query helper: valid targets for an attack card according to Rule 8. */
+/** Query helper: valid targets for an attack card according to V1.2 rules. */
 export function getValidAttackTargets(
   state: GameState,
-  attackerOwner: PlayerId
+  attackerOwner: PlayerId,
+  attacker?: Pick<FieldCard, 'skillId'>
 ): AttackTarget[] {
   const defender = state.players[opponentOf(attackerOwner)];
-  if (defender.defenseZone.length > 0) {
+  const bypassDefense = attacker?.skillId === 'ambush_bypass';
+
+  if (defender.defenseZone.length > 0 && !bypassDefense) {
     return defender.defenseZone.map((c) => ({
       kind: 'card',
       cardUid: c.uid,
       zone: 'defense',
     }));
   }
+
   const targets: AttackTarget[] = [{ kind: 'player' }];
   for (const atkCard of defender.attackZone) {
     targets.push({
@@ -350,6 +412,15 @@ export function getValidAttackTargets(
       cardUid: atkCard.uid,
       zone: 'attack',
     });
+  }
+  if (bypassDefense) {
+    for (const defCard of defender.defenseZone) {
+      targets.push({
+        kind: 'card',
+        cardUid: defCard.uid,
+        zone: 'defense',
+      });
+    }
   }
   return targets;
 }
@@ -359,8 +430,9 @@ export function getEffectiveAttack(
   attacker: Pick<FieldCard, 'value' | 'skillId'>,
   targetZone?: 'attack' | 'defense'
 ): number {
+  // V1.2: A-S2 破甲 upgraded from +2 to +4 against defense cards
   if (attacker.skillId === 'armor_break' && targetZone === 'defense') {
-    return attacker.value + 2;
+    return attacker.value + 4;
   }
   return attacker.value;
 }
@@ -446,16 +518,15 @@ export function createInitialGame(
     state,
     'system',
     'system',
-    `對局開始！雙方初始生命 ${state.players.player.maxHp} HP（40 張主牌＋5 張特殊牌）。`
+    `對局開始（V${deckConfig.version} 蓋牌制）！雙方初始生命 ${state.players.player.maxHp} HP。`
   );
   pushLog(
     state,
     'system',
     'system',
-    `規則：${options.attackImmediate ? '攻擊卡當回合可攻' : '攻擊卡下回合才可攻'}。`
+    `規則：${options.attackImmediate ? '攻擊卡當回合可攻' : '攻擊卡下回合才可攻'} · 防禦卡蓋牌上場，被打或破壞才顯現。`
   );
 
-  // Deal starting hands (5 each)
   for (let i = 0; i < deckConfig.rules.startingHandSize; i += 1) {
     const pCard = state.players.player.deck.pop();
     if (pCard) state.players.player.hand.push(pCard);
@@ -486,7 +557,6 @@ export function playCardFromHand(
   const card = player.hand[cardIdx];
   if (!canPlayCard(state, playerId, card)) return { state: prevState, events: [] };
 
-  // Remove from hand
   player.hand.splice(cardIdx, 1);
 
   if (!card.isFreeSpecial && card.type !== 'special') {
@@ -500,8 +570,8 @@ export function playCardFromHand(
     type: card.type === 'special' ? 'special_played' : 'play_card',
     source: playerId,
     cardUid: card.uid,
-    cardName: card.name,
-    amount: card.value,
+    cardName: card.type === 'defense' && playerId === 'ai' ? '蓋牌防禦' : card.name,
+    amount: card.type === 'defense' && playerId === 'ai' ? undefined : card.value,
   });
 
   if (card.type === 'attack' || card.type === 'defense') {
@@ -509,6 +579,7 @@ export function playCardFromHand(
     const zoneLabel = card.type === 'attack' ? '攻擊區' : '防禦區';
     const zone = zoneName === 'attack' ? player.attackZone : player.defenseZone;
     const toReset = getThresholdResetTargets(zone, card);
+    const isHiddenEnemyDef = zoneName === 'defense' && playerId === 'ai';
 
     if (toReset.length > 0) {
       player.stats.thresholdResets += 1;
@@ -518,12 +589,21 @@ export function playCardFromHand(
         amount: toReset.length,
         label: '重置門檻',
       });
-      pushLog(
-        state,
-        playerId,
-        'reset',
-        `${player.name}打出【${card.name} ${card.value}】≤ 場上門檻，自動破壞${zoneLabel} ${toReset.length} 張卡片並重置門檻！`
-      );
+      if (isHiddenEnemyDef) {
+        pushLog(
+          state,
+          playerId,
+          'reset',
+          `${player.name}蓋下新防禦卡，自動破壞${zoneLabel} ${toReset.length} 張卡片並重置門檻！`
+        );
+      } else {
+        pushLog(
+          state,
+          playerId,
+          'reset',
+          `${player.name}打出【${card.name} ${card.value}】≤ 場上門檻，自動破壞${zoneLabel} ${toReset.length} 張卡片並重置門檻！`
+        );
+      }
       for (const oldCard of toReset) {
         destroyFieldCard(
           state,
@@ -535,12 +615,21 @@ export function playCardFromHand(
           false
         );
       }
+    } else if (isHiddenEnemyDef) {
+      pushLog(
+        state,
+        playerId,
+        'play',
+        `${player.name}蓋下了 1 張防禦卡進入${zoneLabel}。`
+      );
     } else {
       pushLog(
         state,
         playerId,
         'play',
-        `${player.name}打出【${card.name} ${card.value}】進入${zoneLabel}。`
+        `${player.name}打出【${card.name} ${card.value}】${
+          zoneName === 'defense' ? '（蓋牌）' : ''
+        }進入${zoneLabel}。`
       );
     }
 
@@ -548,12 +637,72 @@ export function playCardFromHand(
       ...card,
       summonedTurn: state.turn,
       hasAttacked: false,
+      // V1.2: All defense cards enter face-down (revealed: false)
+      revealed: zoneName === 'attack',
     };
     zone.push(fieldCard);
 
     // A-S1 (先鋒): draw 1 card on play
     if (card.skillId === 'vanguard_draw') {
       drawCard(state, events, playerId, '先鋒：打出時抽牌');
+    }
+
+    // A-S3 (拆盾者): destroy 1 enemy defense card (prefer highest revealed, else random face-down)
+    if (card.skillId === 'shield_demolish') {
+      const targetDef = pickEnemyDefenseTarget(opp.defenseZone, rng);
+      if (targetDef) {
+        pushLog(
+          state,
+          playerId,
+          'combat',
+          `觸發【拆盾者】：鎖定並破壞${opp.name} 1 張防禦卡！`
+        );
+        destroyFieldCard(
+          state,
+          events,
+          oppId,
+          'defense',
+          targetDef.uid,
+          '拆盾者效果',
+          true
+        );
+      } else {
+        pushLog(
+          state,
+          playerId,
+          'combat',
+          `【拆盾者】發動，但${opp.name}場上無防禦卡可破壞。`
+        );
+      }
+    }
+
+    // A-S5 (爆破): if ascending reset destroyed own attack card(s), also destroy 1 enemy defense card
+    if (card.skillId === 'demolition_reset' && toReset.length > 0) {
+      const targetDef = pickEnemyDefenseTarget(opp.defenseZone, rng);
+      if (targetDef) {
+        pushLog(
+          state,
+          playerId,
+          'combat',
+          `觸發【爆破】：因遞增規則破壞了己方高攻卡，連帶爆破${opp.name} 1 張防禦卡！`
+        );
+        destroyFieldCard(
+          state,
+          events,
+          oppId,
+          'defense',
+          targetDef.uid,
+          '爆破連帶效果',
+          true
+        );
+      } else {
+        pushLog(
+          state,
+          playerId,
+          'combat',
+          `【爆破】重置了己方攻擊區，但${opp.name}場上無防禦卡可爆破。`
+        );
+      }
     }
   } else if (card.type === 'life') {
     player.discard.push(card);
@@ -593,7 +742,6 @@ function resolveSpecialCard(
 
   switch (card.skillId) {
     case 'sp_burn_pact': {
-      // 對方 -4 HP；自己隨機棄 1 張手牌（無手牌則自己 -2 HP）
       applyDamage(state, events, oppId, 4, 'opponent', '燃燒契約', rng);
       if (caster.hand.length > 0) {
         const dropIdx = Math.floor(rng() * caster.hand.length);
@@ -617,24 +765,21 @@ function resolveSpecialCard(
       break;
     }
     case 'sp_mutual_supply': {
-      // 自己抽 2 張牌；對方 +4 HP
       drawCard(state, events, casterId, '雙向補給');
       drawCard(state, events, casterId, '雙向補給');
       applyHeal(state, events, oppId, 4, '雙向補給');
       break;
     }
     case 'sp_shield_break': {
-      // 破壞對方最高防禦卡（無則對方 -2 HP）；對方抽 1 張牌
-      if (opp.defenseZone.length > 0) {
-        const highest = opp.defenseZone.reduce((best, c) =>
-          c.value > best.value ? c : best
-        );
+      // Fair hidden-card targeting: highest revealed first, else random face-down
+      const targetDef = pickEnemyDefenseTarget(opp.defenseZone, rng);
+      if (targetDef) {
         destroyFieldCard(
           state,
           events,
           oppId,
           'defense',
-          highest.uid,
+          targetDef.uid,
           '破盾重擊',
           true
         );
@@ -645,7 +790,6 @@ function resolveSpecialCard(
       break;
     }
     case 'sp_pressure_jam': {
-      // 破壞對方最高攻擊卡（無則對方 -2 HP）；自己 -3 HP
       if (opp.attackZone.length > 0) {
         const highest = opp.attackZone.reduce((best, c) =>
           c.value > best.value ? c : best
@@ -666,7 +810,6 @@ function resolveSpecialCard(
       break;
     }
     case 'sp_reverse_flow': {
-      // 自己 +5 HP；對方抽 1 張牌
       applyHeal(state, events, casterId, 5, '逆轉回流');
       drawCard(state, events, oppId, '逆轉回流補償');
       break;
@@ -698,8 +841,9 @@ export function declareAttack(
     return { state: prevState, events: [] };
   }
 
-  // Enforce blocking rule (Rule 8)
-  if (opp.defenseZone.length > 0) {
+  // Enforce blocking rule unless attacker has A-S4 奇襲 (ambush_bypass)
+  const bypassDefense = attacker.skillId === 'ambush_bypass';
+  if (opp.defenseZone.length > 0 && !bypassDefense) {
     if (target.kind !== 'card' || target.zone !== 'defense') {
       return { state: prevState, events: [] };
     }
@@ -712,7 +856,9 @@ export function declareAttack(
       state,
       attackerOwner,
       'combat',
-      `${attackerPlayer.name}以【${attacker.name} ${attacker.value}】直接攻擊${opp.name}！`
+      `${attackerPlayer.name}以【${attacker.name} ${attacker.value}${
+        bypassDefense && opp.defenseZone.length > 0 ? ' (奇襲繞過防禦)' : ''
+      }】直接攻擊${opp.name}！`
     );
     applyDamage(
       state,
@@ -720,12 +866,17 @@ export function declareAttack(
       oppId,
       attacker.value,
       'opponent',
-      `${attacker.name}直擊`,
+      bypassDefense && opp.defenseZone.length > 0
+        ? '奇襲直擊'
+        : `${attacker.name}直擊`,
       rng
     );
   } else if (target.zone === 'defense') {
     const defender = opp.defenseZone.find((c) => c.uid === target.cardUid);
     if (!defender) return { state: prevState, events: [] };
+
+    // V1.2: Reveal face-down defense card when attacked
+    revealDefenseCard(state, events, oppId, defender, '受到攻擊');
 
     const effectiveAtk = getEffectiveAttack(attacker, 'defense');
     if (attacker.skillId === 'armor_break') {
@@ -733,7 +884,7 @@ export function declareAttack(
         type: 'armor_break',
         source: attackerOwner,
         cardUid: attacker.uid,
-        label: `破甲 +2 (${effectiveAtk})`,
+        label: `破甲 +4 (${effectiveAtk})`,
       });
     }
 
@@ -742,9 +893,45 @@ export function declareAttack(
       attackerOwner,
       'combat',
       `${attackerPlayer.name}以【${attacker.name} ${effectiveAtk}${
-        attacker.skillId === 'armor_break' ? ' (破甲)' : ''
+        attacker.skillId === 'armor_break' ? ' (破甲+4)' : ''
       }】攻擊${opp.name}的防禦卡【${defender.name} ${defender.value}】。`
     );
+
+    // V1.2 D-S3 (陷阱盾): mutual destruction with attacker, no overflow damage
+    if (defender.skillId === 'trap_mutual_destroy') {
+      pushEvent(state, events, {
+        type: 'trap',
+        target: oppId,
+        source: attackerOwner,
+        label: '陷阱盾！同歸於盡',
+      });
+      pushLog(
+        state,
+        oppId,
+        'combat',
+        `觸發【陷阱盾】！與【${attacker.name} ${attacker.value}】同歸於盡，雙方直接破壞（不觸發溢傷）。`
+      );
+      destroyFieldCard(
+        state,
+        events,
+        oppId,
+        'defense',
+        defender.uid,
+        '陷阱盾同歸於盡',
+        true
+      );
+      destroyFieldCard(
+        state,
+        events,
+        attackerOwner,
+        'attack',
+        attacker.uid,
+        '陷阱盾同歸於盡',
+        true
+      );
+      checkGameOver(state, events);
+      return { state, events };
+    }
 
     // D-S2 (棘盾): rebound 2 damage when attacked (even if blocked!)
     if (defender.skillId === 'thorns') {
@@ -800,7 +987,9 @@ export function declareAttack(
       state,
       attackerOwner,
       'combat',
-      `${attackerPlayer.name}以【${attacker.name} ${attacker.value}】交戰${opp.name}的【${defender.name} ${defender.value}】。`
+      `${attackerPlayer.name}以【${attacker.name} ${attacker.value}${
+        bypassDefense && opp.defenseZone.length > 0 ? ' (奇襲)' : ''
+      }】交戰${opp.name}的【${defender.name} ${defender.value}】。`
     );
 
     if (attacker.value > defender.value) {

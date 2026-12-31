@@ -3,8 +3,12 @@ export type CardType = 'attack' | 'defense' | 'life' | 'special';
 export type SkillId =
   | 'vanguard_draw'
   | 'armor_break'
+  | 'shield_demolish'
+  | 'ambush_bypass'
+  | 'demolition_reset'
   | 'supply_on_destroy'
   | 'thorns'
+  | 'trap_mutual_destroy'
   | 'sp_burn_pact'
   | 'sp_mutual_supply'
   | 'sp_shield_break'
@@ -53,6 +57,8 @@ export interface CardInstance extends CardDefinition {
 export interface FieldCard extends CardInstance {
   summonedTurn: number;
   hasAttacked: boolean;
+  /** Defense cards enter face-down (false) and flip true when attacked or destroyed */
+  revealed: boolean;
 }
 
 export type PlayerId = 'player' | 'ai';
@@ -98,6 +104,7 @@ export type LogCategory =
   | 'play'
   | 'combat'
   | 'reset'
+  | 'reveal'
   | 'life'
   | 'special'
   | 'draw'
@@ -131,11 +138,13 @@ export interface GameState {
 export type GameEventType =
   | 'draw'
   | 'play_card'
+  | 'reveal_card'
   | 'threshold_reset'
   | 'damage'
   | 'heal'
   | 'block'
   | 'thorns'
+  | 'trap'
   | 'armor_break'
   | 'destroy'
   | 'discard'

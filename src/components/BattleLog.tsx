@@ -17,6 +17,8 @@ function getEntryColor(entry: LogEntry): string {
       return 'text-amber-300';
     case 'reset':
       return 'text-amber-200';
+    case 'reveal':
+      return 'text-cyan-200 font-medium';
     case 'combat':
       return 'text-rose-200';
     case 'life':

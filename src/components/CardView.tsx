@@ -11,6 +11,8 @@ interface CardViewProps {
   hasAttacked?: boolean;
   resetCount?: number;
   effectiveAtkPreview?: number | null;
+  /** True for unrevealed enemy defense cards (renders card back with zero info leak) */
+  hiddenEnemy?: boolean;
   onClick?: () => void;
 }
 
@@ -21,7 +23,6 @@ function getCardPalette(card: CardInstance | FieldCard) {
         'bg-gradient-to-br from-[#34161b] via-[#1d1318] to-[#111218]',
       border: 'border-rose-400/35 hover:border-rose-300/70',
       badge: 'bg-rose-950/90 text-rose-200 border-rose-400/50',
-      accentText: 'text-rose-300',
       iconWrap: 'text-rose-300/90',
       typeLabel: '攻擊',
       badgeText: String(card.value),
@@ -33,7 +34,6 @@ function getCardPalette(card: CardInstance | FieldCard) {
         'bg-gradient-to-br from-[#132539] via-[#111a26] to-[#0f131a]',
       border: 'border-sky-400/35 hover:border-sky-300/70',
       badge: 'bg-sky-950/90 text-sky-200 border-sky-400/50',
-      accentText: 'text-sky-300',
       iconWrap: 'text-sky-300/90',
       typeLabel: '防禦',
       badgeText: String(card.value),
@@ -47,7 +47,6 @@ function getCardPalette(card: CardInstance | FieldCard) {
           'bg-gradient-to-br from-[#102d24] via-[#101e1c] to-[#0e1417]',
         border: 'border-emerald-400/35 hover:border-emerald-300/70',
         badge: 'bg-emerald-950/90 text-emerald-200 border-emerald-400/50',
-        accentText: 'text-emerald-300',
         iconWrap: 'text-emerald-300/90',
         typeLabel: '回復',
         badgeText: `+${card.value}`,
@@ -58,7 +57,6 @@ function getCardPalette(card: CardInstance | FieldCard) {
         'bg-gradient-to-br from-[#30162b] via-[#1d121d] to-[#121118]',
       border: 'border-fuchsia-400/35 hover:border-fuchsia-300/70',
       badge: 'bg-fuchsia-950/90 text-fuchsia-200 border-fuchsia-400/50',
-      accentText: 'text-fuchsia-300',
       iconWrap: 'text-fuchsia-300/90',
       typeLabel: '直傷',
       badgeText: `${card.value}`,
@@ -69,7 +67,6 @@ function getCardPalette(card: CardInstance | FieldCard) {
       'bg-gradient-to-br from-[#352811] via-[#1f1911] to-[#131216]',
     border: 'border-amber-300/55 hover:border-amber-200/85',
     badge: 'bg-amber-950/90 text-amber-200 border-amber-300/60',
-    accentText: 'text-amber-300',
     iconWrap: 'text-amber-300',
     typeLabel: '特殊',
     badgeText: '特',
@@ -99,9 +96,9 @@ export function CardView({
   hasAttacked = false,
   resetCount = 0,
   effectiveAtkPreview = null,
+  hiddenEnemy = false,
   onClick,
 }: CardViewProps) {
-  const p = getCardPalette(card);
   const isField = mode === 'field';
   const isHand = mode === 'hand';
   const isInteractive = Boolean(onClick) && !disabled;
@@ -124,6 +121,56 @@ export function CardView({
     ? 'cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] hover:-translate-y-1.5'
     : 'cursor-default';
 
+  // V1.2: Face-down enemy defense card back (strictly hides name, value, ID, and skill)
+  if (hiddenEnemy) {
+    return (
+      <button
+        type="button"
+        onClick={isInteractive ? onClick : undefined}
+        disabled={!isInteractive}
+        aria-label="敵方蓋牌防禦"
+        className={`animate-card-enter relative flex flex-col items-center justify-between rounded-xl border border-sky-400/35 bg-gradient-to-br from-[#162235] via-[#101827] to-[#0b101b] text-center select-none shadow-lg ${sizeClass} ${ringClass} ${interactiveClass}`}
+      >
+        <div className="flex w-full items-center justify-between text-[10px] font-medium text-sky-300/80">
+          <span className="inline-flex items-center gap-1">
+            <ShieldIcon className="h-3.5 w-3.5" />
+            蓋牌
+          </span>
+          <span className="font-mono text-slate-400">?</span>
+        </div>
+
+        <div className="my-1 flex h-12 w-12 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-950/40">
+          <svg
+            viewBox="0 0 36 36"
+            className="h-8 w-8 text-sky-300/70"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          >
+            <path d="M18 3L31 18L18 33L5 18Z" />
+            <path d="M18 9L25 18L18 27L11 18Z" opacity="0.55" />
+            <circle cx="18" cy="18" r="2.2" fill="currentColor" />
+          </svg>
+        </div>
+
+        <div className="w-full space-y-0.5">
+          <div className="text-[11px] font-semibold text-sky-100">
+            蓋牌防禦
+          </div>
+          <div className="text-[10px] text-slate-400">
+            被打才顯現
+          </div>
+          {targetable && effectiveAtkPreview !== null && (
+            <div className="pt-0.5 font-mono text-[10px] font-semibold text-rose-200">
+              破甲 {effectiveAtkPreview}
+            </div>
+          )}
+        </div>
+      </button>
+    );
+  }
+
+  const p = getCardPalette(card);
   const dimClass =
     hasAttacked && isField
       ? 'opacity-65'
@@ -131,19 +178,26 @@ export function CardView({
       ? 'opacity-50 grayscale-[20%]'
       : '';
 
+  const isOwnFieldDefense = isField && card.type === 'defense' && 'revealed' in card;
+  const flipAnim =
+    isOwnFieldDefense && card.revealed ? 'animate-card-flip' : 'animate-card-enter';
+
+  const isDemolitionTrigger =
+    isHand && resetCount > 0 && card.skillId === 'demolition_reset';
+
   return (
     <button
       type="button"
       onClick={isInteractive ? onClick : undefined}
       disabled={!isInteractive && mode !== 'preview'}
       aria-label={`${card.name} ${p.typeLabel} ${p.badgeText}`}
-      className={`animate-card-enter relative flex flex-col justify-between rounded-xl border text-left select-none shadow-lg ${p.surface} ${p.border} ${sizeClass} ${ringClass} ${interactiveClass} ${dimClass}`}
+      className={`${flipAnim} relative flex flex-col justify-between rounded-xl border text-left select-none shadow-lg ${p.surface} ${p.border} ${sizeClass} ${ringClass} ${interactiveClass} ${dimClass}`}
     >
       {/* Top row: card type icon & label + unified top-right value badge */}
       <div className="flex w-full items-start justify-between gap-1">
         <div className="flex min-w-0 flex-col">
           <div className={`flex items-center gap-1 ${p.iconWrap}`}>
-            {renderCardIcon(card, isField ? 'h-4 w-4 shrink-0' : 'h-4 w-4 shrink-0')}
+            {renderCardIcon(card, 'h-4 w-4 shrink-0')}
             <span className="truncate text-[11px] font-semibold tracking-wide">
               {p.typeLabel}
             </span>
@@ -169,7 +223,7 @@ export function CardView({
         </span>
       </div>
 
-      {/* Middle subtle emblem */}
+      {/* Middle metadata */}
       <div className="my-1 flex items-center justify-between gap-1">
         <span className="font-mono text-[10px] tracking-wider text-slate-400">
           {card.id}
@@ -177,6 +231,15 @@ export function CardView({
         {card.type === 'special' && (
           <span className="text-[10px] font-semibold text-amber-300">
             免費發動
+          </span>
+        )}
+        {isOwnFieldDefense && (
+          <span
+            className={`text-[10px] font-semibold ${
+              card.revealed ? 'text-sky-300' : 'text-amber-300'
+            }`}
+          >
+            {card.revealed ? '已翻開' : '蓋牌中'}
           </span>
         )}
         {isField && card.type === 'attack' && canAttackNow && (
@@ -212,7 +275,9 @@ export function CardView({
       {/* Threshold reset warning banner on hand cards */}
       {isHand && resetCount > 0 && (
         <div className="mt-1.5 flex w-full items-center justify-center rounded-md border border-amber-400/50 bg-amber-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
-          ⚠ 重置門檻（毀 {resetCount}）
+          {isDemolitionTrigger
+            ? `⚠ 重置(${resetCount})＋爆破敵盾`
+            : `⚠ 重置門檻（毀 ${resetCount}）`}
         </div>
       )}
 

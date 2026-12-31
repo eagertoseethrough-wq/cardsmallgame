@@ -159,24 +159,34 @@ export function RulesDeckModal({
               </section>
 
               <section className="space-y-1.5 border-t border-white/10 pt-3">
-                <h3 className="font-semibold text-amber-200">4. 戰鬥與傷害判定</h3>
+                <h3 className="font-semibold text-amber-200">4. 防禦卡蓋牌制（V1.2 新增）</h3>
                 <ul className="list-disc space-y-1 pl-5 text-slate-300">
-                  <li>阻擋規則：只要對方場上有防禦卡，攻擊卡就只能攻擊對方的防禦卡；沒有防禦卡時，才能直擊對方玩家或攻擊對方的攻擊卡。</li>
-                  <li>攻擊卡 vs 攻擊卡：高攻破壞低攻，溢傷扣對手生命；同值同歸於盡；低攻打高攻則攻擊者被破壞。</li>
-                  <li>攻擊卡 vs 防禦卡（打得破）：攻擊力嚴格大於防禦值才破壞防禦卡，溢傷不貫穿生命。</li>
-                  <li>攻擊卡 vs 防禦卡（打不破）：攻擊力 ≤ 防禦值不會造成任何損傷（棘盾反傷 2 點除外）。</li>
+                  <li>所有防禦卡打出上場時皆預設為「蓋牌（未翻開）」。</li>
+                  <li>己方看得到自己的防禦數值、效果與「蓋牌中 / 已翻開」標籤；對手只會看到卡背與「蓋牌?」提示（門檻只顯示已翻開卡片的最大值）。</li>
+                  <li>防禦卡受到攻擊或被效果／重置破壞離場時，才會翻開並揭曉名稱與數值（播放翻牌音效、紀錄與 Toast 提示）。</li>
+                  <li>AI 不會偷看玩家未翻開的蓋牌，只會以中低數值或破甲卡進行試探。</li>
                 </ul>
               </section>
 
               <section className="space-y-1.5 border-t border-white/10 pt-3">
-                <h3 className="font-semibold text-amber-200">5. 血線特殊牌觸發（80 / 60 / 40 / 20%）</h3>
+                <h3 className="font-semibold text-amber-200">5. 戰鬥與傷害判定</h3>
+                <ul className="list-disc space-y-1 pl-5 text-slate-300">
+                  <li>阻擋規則：只要對方場上有防禦卡，攻擊卡就只能攻擊對方的防禦卡（【奇襲】除外）；沒有防禦卡時，才能直擊對方玩家或攻擊對方的攻擊卡。</li>
+                  <li>攻擊卡 vs 攻擊卡：高攻破壞低攻，溢傷扣對手生命；同值同歸於盡；低攻打高攻則攻擊者被破壞。</li>
+                  <li>攻擊卡 vs 防禦卡（打得破）：攻擊力嚴格大於防禦值才破壞防禦卡，溢傷不貫穿生命。</li>
+                  <li>攻擊卡 vs 防禦卡（打不破）：攻擊力 ≤ 防禦值不會造成任何損傷（棘盾反傷 2 點與陷阱盾同歸於盡除外）。</li>
+                </ul>
+              </section>
+
+              <section className="space-y-1.5 border-t border-white/10 pt-3">
+                <h3 className="font-semibold text-amber-200">6. 血線特殊牌觸發（80 / 60 / 40 / 20%）</h3>
                 <p className="text-slate-300">
                   僅限「傷害來源為對手」造成的生命減少才計算（自行扣血不觸發）。每當某方首次跌破 32 / 24 / 16 / 8 HP（80% / 60% / 40% / 20%），對手即從受傷方的 5 張特殊牌堆隨機抽取 1 張。整場最多觸發 4 次，永遠保留 1 張未知變數；若單次跨兩線則連抽 2 張。
                 </p>
               </section>
 
               <section className="space-y-1.5 border-t border-white/10 pt-3">
-                <h3 className="font-semibold text-amber-200">6. 數值上限與攜帶限制</h3>
+                <h3 className="font-semibold text-amber-200">7. 數值上限與攜帶限制</h3>
                 <p className="text-slate-300">
                   生命卡無任何技能（正面回復上限 +8，負面直傷上限 -4）；有技能卡片同名最多 5 張；白板攻／防上限為 10，有技能則數值下修 2～3。
                 </p>
@@ -237,7 +247,7 @@ export function RulesDeckModal({
               <div className="flex items-center gap-2 text-xs text-slate-400">
                 <BoltIcon className="h-3.5 w-3.5 text-amber-300" />
                 <span>
-                  牌組驗證狀態：{summary.valid ? '符合 V1.1 全部限制條件' : summary.errors.join('；')}
+                  牌組驗證狀態：{summary.valid ? '符合 V1.2 全部限制條件' : summary.errors.join('；')}
                 </span>
               </div>
             </div>

@@ -89,6 +89,16 @@ class SoundEffects {
     this.tone(480, 620, 0.08, 'sine', 0.04, 0.03);
   }
 
+  public flip(): void {
+    this.tone(320, 740, 0.075, 'triangle', 0.065, 0);
+    this.tone(620, 960, 0.06, 'sine', 0.045, 0.045);
+  }
+
+  public trap(): void {
+    this.tone(880, 220, 0.18, 'sawtooth', 0.08, 0);
+    this.tone(440, 110, 0.24, 'square', 0.06, 0.05);
+  }
+
   public resetThreshold(): void {
     this.tone(260, 110, 0.18, 'sawtooth', 0.06);
     this.tone(180, 90, 0.2, 'square', 0.04, 0.06);

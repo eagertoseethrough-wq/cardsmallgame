@@ -1,6 +1,6 @@
 {
-  "version": "1.1",
-  "name": "界限牌局 V1.1 測試牌組",
+  "version": "1.2",
+  "name": "界限牌局 V1.2 測試牌組",
   "rules": {
     "mainDeckSize": 40,
     "specialDeckSize": 5,
@@ -19,7 +19,7 @@
       "name": "純攻擊",
       "type": "attack",
       "value": 3,
-      "copies": 3,
+      "copies": 2,
       "hasSkill": false,
       "description": "無技能，基礎攻擊。"
     },
@@ -28,7 +28,7 @@
       "name": "純攻擊",
       "type": "attack",
       "value": 5,
-      "copies": 3,
+      "copies": 2,
       "hasSkill": false,
       "description": "無技能，中堅攻擊。"
     },
@@ -37,7 +37,7 @@
       "name": "純攻擊",
       "type": "attack",
       "value": 7,
-      "copies": 3,
+      "copies": 2,
       "hasSkill": false,
       "description": "無技能，強力攻擊。"
     },
@@ -64,7 +64,7 @@
       "name": "先鋒",
       "type": "attack",
       "value": 4,
-      "copies": 2,
+      "copies": 1,
       "hasSkill": true,
       "skillId": "vanguard_draw",
       "description": "打出時抽 1 張牌。"
@@ -77,25 +77,55 @@
       "copies": 2,
       "hasSkill": true,
       "skillId": "armor_break",
-      "description": "攻擊防禦卡時本次攻擊力 +2。"
+      "description": "攻擊防禦卡時本次攻擊力 +4。"
+    },
+    {
+      "id": "A-S3",
+      "name": "拆盾者",
+      "type": "attack",
+      "value": 4,
+      "copies": 2,
+      "hasSkill": true,
+      "skillId": "shield_demolish",
+      "description": "打出時破壞對方 1 張防禦卡（優先已翻開最高值，否則隨機選蓋牌）。"
+    },
+    {
+      "id": "A-S4",
+      "name": "奇襲",
+      "type": "attack",
+      "value": 5,
+      "copies": 1,
+      "hasSkill": true,
+      "skillId": "ambush_bypass",
+      "description": "無視防禦卡阻擋，可直接攻擊對方玩家或攻擊區卡片。"
+    },
+    {
+      "id": "A-S5",
+      "name": "爆破",
+      "type": "attack",
+      "value": 3,
+      "copies": 1,
+      "hasSkill": true,
+      "skillId": "demolition_reset",
+      "description": "打出時若因遞增規則破壞了己方高攻擊卡，同時破壞對方 1 張防禦卡。"
     },
     {
       "id": "D-01",
       "name": "純防禦",
       "type": "defense",
       "value": 3,
-      "copies": 3,
+      "copies": 2,
       "hasSkill": false,
-      "description": "無技能，基礎防禦。"
+      "description": "蓋牌出場。無技能，基礎防禦。"
     },
     {
       "id": "D-02",
       "name": "純防禦",
       "type": "defense",
       "value": 5,
-      "copies": 3,
+      "copies": 2,
       "hasSkill": false,
-      "description": "無技能，中堅防禦。"
+      "description": "蓋牌出場。無技能，中堅防禦。"
     },
     {
       "id": "D-03",
@@ -104,7 +134,7 @@
       "value": 7,
       "copies": 2,
       "hasSkill": false,
-      "description": "無技能，強力防禦。"
+      "description": "蓋牌出場。無技能，強力防禦。"
     },
     {
       "id": "D-04",
@@ -113,7 +143,7 @@
       "value": 9,
       "copies": 1,
       "hasSkill": false,
-      "description": "無技能，重型防禦。"
+      "description": "蓋牌出場。無技能，重型防禦。"
     },
     {
       "id": "D-S1",
@@ -123,7 +153,7 @@
       "copies": 2,
       "hasSkill": true,
       "skillId": "supply_on_destroy",
-      "description": "被破壞時抽 1 張牌。"
+      "description": "蓋牌出場。被破壞時抽 1 張牌。"
     },
     {
       "id": "D-S2",
@@ -133,7 +163,17 @@
       "copies": 2,
       "hasSkill": true,
       "skillId": "thorns",
-      "description": "被攻擊時反彈 2 點傷害給對方玩家。"
+      "description": "蓋牌出場。被攻擊時反彈 2 點傷害給對方玩家。"
+    },
+    {
+      "id": "D-S3",
+      "name": "陷阱盾",
+      "type": "defense",
+      "value": 3,
+      "copies": 2,
+      "hasSkill": true,
+      "skillId": "trap_mutual_destroy",
+      "description": "蓋牌出場。翻開被攻擊時與攻擊者同歸於盡（雙方直接破壞，不觸發溢傷）。"
     },
     {
       "id": "L+8",
@@ -210,7 +250,7 @@
       "copies": 1,
       "hasSkill": true,
       "skillId": "sp_shield_break",
-      "description": "破壞對方最高防禦卡（無則對方 -2 HP）；對方抽 1 張牌。"
+      "description": "破壞對方 1 張防禦卡（優先已翻開最高值，否則隨機蓋牌；無則對方 -2 HP）；對方抽 1 張牌。"
     },
     {
       "id": "SP-D",

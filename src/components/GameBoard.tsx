@@ -15,6 +15,7 @@ import {
   getEffectiveAttack,
   getThresholdResetTargets,
   getValidAttackTargets,
+  getVisibleZoneThreshold,
   getZoneThreshold,
   playCardFromHand,
 } from '../engine/gameEngine';
@@ -30,6 +31,12 @@ import { CardView } from './CardView';
 import { FloatingFeedback, type FloatingItem } from './FloatingFeedback';
 import { HealthBar } from './HealthBar';
 import { ShieldIcon, SwordIcon } from './Icons';
+
+interface ToastBanner {
+  id: string;
+  text: string;
+  tone: 'reveal' | 'trap';
+}
 
 interface GameBoardProps {
   state: GameState;
@@ -53,6 +60,7 @@ export function GameBoard({
   const [selectedAttackerUid, setSelectedAttackerUid] = useState<string | null>(null);
   const [mobileLogOpen, setMobileLogOpen] = useState(false);
   const [floaters, setFloaters] = useState<FloatingItem[]>([]);
+  const [toast, setToast] = useState<ToastBanner | null>(null);
   const [shakeMode, setShakeMode] = useState<'none' | 'soft' | 'hard'>('none');
   const [hitFlash, setHitFlash] = useState<Record<PlayerId, boolean>>({
     player: false,
@@ -60,12 +68,32 @@ export function GameBoard({
   });
 
   const aiTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   const triggerShake = useCallback((hard: boolean) => {
     setShakeMode(hard ? 'hard' : 'soft');
     window.setTimeout(() => setShakeMode('none'), hard ? 380 : 300);
+  }, []);
+
+  const showToast = useCallback((id: string, text: string, tone: ToastBanner['tone']) => {
+    setToast({ id, text, tone });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   const processEvents = useCallback(
@@ -78,6 +106,31 @@ export function GameBoard({
 
       for (const evt of events) {
         switch (evt.type) {
+          case 'reveal_card': {
+            const label = evt.label ?? `揭曉【${evt.cardName ?? '防禦卡'}】`;
+            newFloaters.push({
+              id: evt.id,
+              text: label,
+              tone: 'reveal',
+              zone: evt.target ?? 'center',
+            });
+            showToast(evt.id, label, 'reveal');
+            sfx.flip();
+            break;
+          }
+          case 'trap': {
+            const label = evt.label ?? '陷阱盾！同歸於盡';
+            newFloaters.push({
+              id: evt.id,
+              text: label,
+              tone: 'trap',
+              zone: evt.target ?? 'center',
+            });
+            showToast(evt.id, label, 'trap');
+            shouldShakeHard = true;
+            sfx.trap();
+            break;
+          }
           case 'damage': {
             const target = evt.target ?? 'center';
             const amt = evt.amount ?? 0;
@@ -190,7 +243,7 @@ export function GameBoard({
         }, 1200);
       }
     },
-    [triggerShake]
+    [triggerShake, showToast]
   );
 
   // Clear selection if turn changes or selected card disappears
@@ -297,7 +350,7 @@ export function GameBoard({
     ? player.attackZone.find((c) => c.uid === selectedAttackerUid) ?? null
     : null;
   const validTargets = selectedAttacker
-    ? getValidAttackTargets(state, 'player')
+    ? getValidAttackTargets(state, 'player', selectedAttacker)
     : [];
   const canTargetAiPlayer = validTargets.some((t) => t.kind === 'player');
   const targetableDefUids = new Set(
@@ -318,9 +371,25 @@ export function GameBoard({
   );
 
   const playerAtkThreshold = getZoneThreshold(player.attackZone);
-  const playerDefThreshold = getZoneThreshold(player.defenseZone);
   const aiAtkThreshold = getZoneThreshold(ai.attackZone);
-  const aiDefThreshold = getZoneThreshold(ai.defenseZone);
+  const playerDefInfo = getVisibleZoneThreshold(player.defenseZone, true);
+  const aiDefInfo = getVisibleZoneThreshold(ai.defenseZone, false);
+
+  const aiDefThresholdText =
+    aiDefInfo.totalCount === 0
+      ? '無阻擋'
+      : aiDefInfo.max === 0
+      ? `蓋牌?（${aiDefInfo.hiddenCount} 張）`
+      : aiDefInfo.hiddenCount > 0
+      ? `門檻 ${aiDefInfo.max} · ${aiDefInfo.hiddenCount} 蓋牌`
+      : `門檻 ${aiDefInfo.max}`;
+
+  const playerDefThresholdText =
+    playerDefInfo.totalCount === 0
+      ? '無阻擋'
+      : playerDefInfo.hiddenCount > 0
+      ? `門檻 ${playerDefInfo.max} · ${playerDefInfo.hiddenCount} 蓋牌`
+      : `門檻 ${playerDefInfo.max}`;
 
   const readyAttackersCount = isPlayerTurn
     ? player.attackZone.filter((c) => canCardAttack(state, c)).length
@@ -331,10 +400,14 @@ export function GameBoard({
     if (!isPlayerTurn) {
       turnHint = '對手思考與行動中…';
     } else if (selectedAttacker) {
-      turnHint =
-        ai.defenseZone.length > 0
-          ? '對手有防禦卡，請點選對方防禦卡進行攻擊'
-          : '請點選對方生命條或攻擊卡發動攻擊';
+      if (selectedAttacker.skillId === 'ambush_bypass' && ai.defenseZone.length > 0) {
+        turnHint = '奇襲：無視防禦阻擋，可直接攻擊對方玩家或攻擊卡！';
+      } else {
+        turnHint =
+          ai.defenseZone.length > 0
+            ? '對手有防禦卡，請點選對方防禦卡攻擊（蓋牌被打才顯現）'
+            : '請點選對方生命條或攻擊卡發動攻擊';
+      }
     } else if (state.playsRemaining > 0 && readyAttackersCount > 0) {
       turnHint = '可打出主牌，或點選亮框的攻擊卡發動攻擊';
     } else if (state.playsRemaining > 0) {
@@ -370,7 +443,7 @@ export function GameBoard({
             界限牌局
           </span>
           <span className="hidden font-mono text-xs tabular-nums text-slate-400 sm:inline">
-            第 {state.turn} 回合 · {state.options.attackImmediate ? '當回合可攻' : '下回合可攻'}
+            V1.2 · 第 {state.turn} 回合 · {state.options.attackImmediate ? '當回合可攻' : '下回合可攻'}
           </span>
         </div>
 
@@ -411,6 +484,22 @@ export function GameBoard({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className={`relative flex min-w-0 flex-1 flex-col overflow-hidden ${shakeClass}`}>
           <FloatingFeedback items={floaters} />
+
+          {/* Reveal / Trap Toast Banner */}
+          {toast && (
+            <div
+              key={toast.id}
+              role="status"
+              aria-live="polite"
+              className={`animate-toast-pop pointer-events-none absolute top-3 left-1/2 z-50 rounded-xl border px-4 py-2 text-sm font-bold shadow-2xl whitespace-nowrap ${
+                toast.tone === 'trap'
+                  ? 'border-fuchsia-400/80 bg-fuchsia-950/95 text-fuchsia-100'
+                  : 'border-cyan-300/80 bg-cyan-950/95 text-cyan-100'
+              }`}
+            >
+              {toast.text}
+            </div>
+          )}
 
           {/* Scrollable arena center on very small screens */}
           <div className="slim-scroll flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto px-2.5 py-2 sm:px-4 sm:py-3">
@@ -465,15 +554,15 @@ export function GameBoard({
                   </div>
                 </div>
 
-                {/* AI Defense Zone */}
+                {/* AI Defense Zone (Face-down hidden card backs until attacked/destroyed) */}
                 <div className="flex min-h-[120px] flex-col rounded-xl border border-sky-400/15 bg-slate-950/35 p-2 sm:min-h-[144px]">
                   <div className="mb-1.5 flex items-center justify-between text-[11px]">
                     <span className="inline-flex items-center gap-1 font-semibold text-sky-300">
                       <ShieldIcon className="h-3.5 w-3.5" />
                       對手防禦區
                     </span>
-                    <span className="font-mono tabular-nums text-slate-400">
-                      {aiDefThreshold > 0 ? `門檻 ${aiDefThreshold}` : '無阻擋'}
+                    <span className="font-mono tabular-nums text-slate-300">
+                      防門檻：{aiDefThresholdText}
                     </span>
                   </div>
                   <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -491,6 +580,7 @@ export function GameBoard({
                             key={card.uid}
                             card={card}
                             mode="field"
+                            hiddenEnemy={!card.revealed}
                             targetable={isTarget}
                             effectiveAtkPreview={effAtk}
                             onClick={
@@ -589,7 +679,7 @@ export function GameBoard({
                   </div>
                 </div>
 
-                {/* Player Defense Zone */}
+                {/* Player Defense Zone (Own player sees full info + 蓋牌中/已翻開 label) */}
                 <div className="flex min-h-[120px] flex-col rounded-xl border border-sky-400/15 bg-slate-950/35 p-2 sm:min-h-[144px]">
                   <div className="mb-1.5 flex items-center justify-between text-[11px]">
                     <span className="inline-flex items-center gap-1 font-semibold text-sky-300">
@@ -597,9 +687,7 @@ export function GameBoard({
                       你的防禦區
                     </span>
                     <span className="font-mono tabular-nums text-slate-400">
-                      {playerDefThreshold > 0
-                        ? `門檻 ${playerDefThreshold}`
-                        : '無阻擋'}
+                      防門檻：{playerDefThresholdText}
                     </span>
                   </div>
                   <div className="flex flex-1 flex-wrap items-center gap-2">

@@ -1,7 +1,7 @@
 export interface FloatingItem {
   id: string;
   text: string;
-  tone: 'damage' | 'heal' | 'block' | 'special' | 'reset';
+  tone: 'damage' | 'heal' | 'block' | 'special' | 'reset' | 'reveal' | 'trap';
   zone: 'ai' | 'player' | 'center';
 }
 
@@ -21,6 +21,10 @@ function toneStyle(tone: FloatingItem['tone']): string {
       return 'border-amber-300/80 bg-amber-950/95 text-amber-100';
     case 'reset':
       return 'border-amber-400/70 bg-slate-900/95 text-amber-200';
+    case 'reveal':
+      return 'border-cyan-300/80 bg-cyan-950/95 text-cyan-100';
+    case 'trap':
+      return 'border-fuchsia-400/85 bg-fuchsia-950/95 text-fuchsia-100';
   }
 }
 

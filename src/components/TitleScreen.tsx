@@ -38,8 +38,8 @@ export function TitleScreen({
   }, [onStart]);
 
   // Real cards from deck JSON for atmospheric tabletop showcase
-  const sampleAtk = DEFAULT_DECK_CONFIG.mainDeck.find((c) => c.id === 'A-S2')!;
-  const sampleDef = DEFAULT_DECK_CONFIG.mainDeck.find((c) => c.id === 'D-S2')!;
+  const sampleAtk = DEFAULT_DECK_CONFIG.mainDeck.find((c) => c.id === 'A-S3')!;
+  const sampleDef = DEFAULT_DECK_CONFIG.mainDeck.find((c) => c.id === 'D-S3')!;
   const sampleSpec = DEFAULT_DECK_CONFIG.specialDeck.find((c) => c.id === 'SP-A')!;
 
   return (
@@ -70,7 +70,7 @@ export function TitleScreen({
           <TitleLockup className="h-auto w-full max-w-[400px]" />
 
           <p className="mt-4 max-w-lg text-sm leading-relaxed text-slate-300 sm:text-base">
-            攻防分區各自遞增駐留，主動以低數值卡「重置門檻」反制場面。每次跌破 80% / 60% / 40% / 20% 血線，都會交給對手一張未知的特殊雙面刃。
+            V1.2 新增防禦蓋牌制與破盾解場技：防禦卡上場蓋牌、被打或破壞才顯現；善用破甲、拆盾者、奇襲、爆破與陷阱盾進行心理博弈，並掌握 80/60/40/20% 血線特殊牌。
           </p>
 
           {/* Match setup controls */}
